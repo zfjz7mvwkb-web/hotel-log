@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hotel Log</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<style>
+:root {
+  --cream: #f5f0e8;
+  --ink: #1a1612;
+  --warm-mid: #8b7355;
+  --accent: #c4622d;
+  --accent-light: #e8956a;
+  --loved: #c4622d;
+  --liked: #8b7355;
+  --meh: #b0a898;
+  --card-bg: #faf7f2;
+  --border: #d9d0c0;
+  --shadow: rgba(26,22,18,0.08);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--cream); color: var(--ink); font-family: 'DM Mono', monospace; min-height: 100vh; overflow: hidden; }
+
+header {
+  padding: 1.2rem 2rem;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 2rem;
+  background: var(--cream); height: 64px;
+}
+header h1 { font-family: 'Playfair Display', serif; font-size: 1.7rem; letter-spacing: -0.02em; }
+header h1 span { font-style: italic; color: var(--accent); }
+.header-stats {
+  display: flex; gap: 1.5rem; font-size: 0.65rem; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--warm-mid); margin-left: auto;
+}
+.header-stats strong { color: var(--ink); font-size: 1rem; display: block; letter-spacing: 0; font-family: 'Playfair Display', serif; }
+
+.main { display: grid; grid-template-columns: 1fr 380px; height: calc(100vh - 64px); }
+.map-pane { position: relative; overflow: hidden; border-right: 1px solid var(--border); }
+#map { width: 100%; height: 100%; }
+
+.sidebar { display: flex; flex-direction: column; overflow: hidden; background: var(--card-bg); }
+.sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab-btn {
+  flex: 1; padding: 0.75rem 0.25rem; background: none; border: none;
+  font-family: 'DM Mono', monospace; font-size: 0.6rem; letter-spacing: 0.1em;
+  text-transform: uppercase; cursor: pointer; color: var(--warm-mid);
+  border-bottom: 2px solid transparent; transition: all 0.2s;
+}
+.tab-btn.active { color: var(--ink); border-bottom-color: var(--accent); }
+
+/* LIST */
+.hotel-list { overflow-y: auto; flex: 1; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; }
+.hotel-card {
+  background: white; border: 1px solid var(--border); border-radius: 4px;
+  padding: 0.9rem 1rem; cursor: pointer; transition: border-color 0.2s, box-shadow 0.2s;
+}
+.hotel-card:hover { border-color: var(--accent-light); box-shadow: 0 2px 12px var(--shadow); }
+.hotel-card.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(196,98,45,0.15); }
+.card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; }
+.card-top-left { flex: 1; min-width: 0; }
+.card-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; flex-shrink: 0; }
+.hotel-name { font-family: 'Playfair Display', serif; font-size: 0.95rem; line-height: 1.2; }
+.hotel-brand { font-size: 0.6rem; color: var(--warm-mid); letter-spacing: 0.06em; margin-top: 0.1rem; }
+.tier-badge {
+  font-size: 0.58rem; letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 0.2rem 0.55rem; border-radius: 2px; font-weight: 500; white-space: nowrap;
+}
+.tier-loved { background: #fde8de; color: var(--loved); }
+.tier-liked { background: #ede6d8; color: var(--liked); }
+.tier-meh   { background: #f0ede8; color: var(--meh); }
+.return-badge {
+  font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 0.18rem 0.5rem; border-radius: 2px; white-space: nowrap;
+}
+.return-yes   { background: #e2f0e8; color: #3a7a52; }
+.return-maybe { background: #fdf4e0; color: #9a7020; }
+.return-no    { background: #f5e8e8; color: #9a3a3a; }
+.hotel-location { font-size: 0.62rem; color: var(--warm-mid); margin-top: 0.2rem; letter-spacing: 0.05em; }
+.sub-ratings { display: flex; gap: 1rem; margin-top: 0.6rem; }
+.sub-rating { font-size: 0.58rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--warm-mid); }
+.sub-rating span { display: block; font-size: 0.75rem; color: var(--ink); margin-top: 0.1rem; letter-spacing: 0; }
+.hotel-note {
+  font-size: 0.68rem; color: #6b6055; margin-top: 0.5rem; line-height: 1.5; font-style: italic;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.btn-small {
+  font-family: 'DM Mono', monospace; font-size: 0.58rem; letter-spacing: 0.08em;
+  text-transform: uppercase; padding: 0.25rem 0.6rem; border-radius: 2px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--cream); color: var(--warm-mid); transition: all 0.15s;
+}
+.btn-small:hover { border-color: var(--accent); color: var(--accent); }
+.btn-small.danger:hover { border-color: #c44; color: #c44; }
+
+/* FORM */
+.form-panel { overflow-y: auto; flex: 1; padding: 1.1rem; display: none; flex-direction: column; gap: 0.85rem; }
+.form-panel.visible { display: flex; }
+.form-section-title {
+  font-size: 0.58rem; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--warm-mid); border-bottom: 1px solid var(--border); padding-bottom: 0.35rem;
+}
+.form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+label { font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--warm-mid); }
+input[type="text"], textarea, select {
+  font-family: 'DM Mono', monospace; font-size: 0.78rem; background: white;
+  border: 1px solid var(--border); border-radius: 3px; padding: 0.5rem 0.7rem;
+  color: var(--ink); transition: border-color 0.2s; width: 100%;
+}
+input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+
+.tier-selector { display: flex; gap: 0.5rem; }
+.tier-opt {
+  flex: 1; padding: 0.45rem; border: 1.5px solid var(--border); border-radius: 3px;
+  text-align: center; cursor: pointer; font-size: 0.6rem; letter-spacing: 0.08em;
+  text-transform: uppercase; transition: all 0.15s; font-family: 'DM Mono', monospace;
+}
+.tier-opt[data-tier="loved"].selected { background: #fde8de; border-color: var(--loved); color: var(--loved); }
+.tier-opt[data-tier="liked"].selected { background: #ede6d8; border-color: var(--liked); color: var(--liked); }
+.tier-opt[data-tier="meh"].selected   { background: #f0ede8; border-color: var(--meh); color: #888; }
+
+/* Would Return selector */
+.return-selector { display: flex; gap: 0.5rem; }
+.return-opt {
+  flex: 1; padding: 0.45rem; border: 1.5px solid var(--border); border-radius: 3px;
+  text-align: center; cursor: pointer; font-size: 0.6rem; letter-spacing: 0.08em;
+  text-transform: uppercase; transition: all 0.15s; font-family: 'DM Mono', monospace;
+}
+.return-opt[data-ret="yes"].selected   { background: #e2f0e8; border-color: #3a7a52; color: #3a7a52; }
+.return-opt[data-ret="maybe"].selected { background: #fdf4e0; border-color: #9a7020; color: #9a7020; }
+.return-opt[data-ret="no"].selected    { background: #f5e8e8; border-color: #9a3a3a; color: #9a3a3a; }
+
+.sub-rating-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+.star-group { display: flex; flex-direction: column; gap: 0.3rem; }
+.stars { display: flex; gap: 0.15rem; }
+.star { font-size: 0.95rem; cursor: pointer; color: var(--border); transition: color 0.1s; user-select: none; }
+.star.lit { color: var(--accent); }
+
+.form-actions { display: flex; gap: 0.75rem; margin-top: 0.25rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
+.btn-primary {
+  flex: 1; padding: 0.7rem; background: var(--accent); color: white; border: none; border-radius: 3px;
+  font-family: 'DM Mono', monospace; font-size: 0.65rem; letter-spacing: 0.1em;
+  text-transform: uppercase; cursor: pointer; transition: background 0.15s;
+}
+.btn-primary:hover { background: #a0501f; }
+.btn-secondary {
+  padding: 0.7rem 0.9rem; background: none; border: 1px solid var(--border); border-radius: 3px;
+  font-family: 'DM Mono', monospace; font-size: 0.65rem; letter-spacing: 0.1em;
+  text-transform: uppercase; cursor: pointer; color: var(--warm-mid); transition: all 0.15s;
+}
+.btn-secondary:hover { border-color: var(--ink); color: var(--ink); }
+.geocode-status { font-size: 0.6rem; color: var(--warm-mid); font-style: italic; min-height: 1em; }
+
+/* DASHBOARD */
+.dash-panel { overflow-y: auto; flex: 1; padding: 1.1rem; display: none; flex-direction: column; gap: 1rem; }
+.dash-panel.visible { display: flex; }
+.dash-section { display: flex; flex-direction: column; gap: 0.5rem; }
+.dash-title {
+  font-size: 0.58rem; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--warm-mid); border-bottom: 1px solid var(--border); padding-bottom: 0.35rem;
+}
+.dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+.dash-card { background: white; border: 1px solid var(--border); border-radius: 4px; padding: 0.8rem 0.9rem; }
+.dash-card .val { font-family: 'Playfair Display', serif; font-size: 1.6rem; color: var(--ink); line-height: 1; }
+.dash-card .lbl { font-size: 0.58rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--warm-mid); margin-top: 0.25rem; }
+.dash-card.accent-card { background: var(--accent); border-color: var(--accent); }
+.dash-card.accent-card .val, .dash-card.accent-card .lbl { color: white; }
+.bar-row { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.4rem; }
+.bar-label { font-size: 0.62rem; color: var(--ink); min-width: 100px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.4s ease; }
+.bar-fill.liked-fill { background: var(--liked); }
+.bar-fill.green-fill { background: #3a7a52; }
+.bar-count { font-size: 0.6rem; color: var(--warm-mid); min-width: 1.2rem; text-align: right; }
+.avg-row { display: flex; gap: 0.5rem; }
+.avg-chip { flex: 1; background: white; border: 1px solid var(--border); border-radius: 4px; padding: 0.6rem; text-align: center; }
+.avg-chip .aval { font-family: 'Playfair Display', serif; font-size: 1.1rem; color: var(--ink); }
+.avg-chip .albl { font-size: 0.55rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--warm-mid); margin-top: 0.15rem; }
+.insight-box {
+  background: white; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+  border-radius: 0 4px 4px 0; padding: 0.7rem 0.9rem;
+  font-size: 0.7rem; color: var(--ink); line-height: 1.6; margin-bottom: 0.4rem;
+}
+.insight-box em { color: var(--accent); font-style: normal; font-family: 'Playfair Display', serif; font-size: 0.8rem; }
+
+/* Leaflet popup */
+.leaflet-popup-content-wrapper {
+  background: white; border: 1px solid var(--border); border-radius: 4px;
+  box-shadow: 0 4px 20px var(--shadow); font-family: 'DM Mono', monospace;
+}
+.leaflet-popup-content { margin: 0.8rem 1rem; font-size: 0.72rem; line-height: 1.5; color: var(--ink); }
+.popup-name { font-family: 'Playfair Display', serif; font-size: 0.95rem; margin-bottom: 0.1rem; }
+.popup-loc { color: var(--warm-mid); font-size: 0.62rem; }
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+.empty-state { text-align: center; padding: 3rem 1.5rem; color: var(--warm-mid); font-size: 0.72rem; line-height: 2; }
+.empty-state .big { font-family: 'Playfair Display', serif; font-size: 2rem; color: var(--border); display: block; margin-bottom: 0.75rem; }
+.empty-state .cta {
+  display: inline-block; margin-top: 1rem; padding: 0.6rem 1.2rem;
+  background: var(--accent); color: white; border-radius: 3px; cursor: pointer;
+  font-size: 0.65rem; letter-spacing: 0.1em; text-transform: uppercase;
+  transition: background 0.15s;
+}
+.empty-state .cta:hover { background: #a0501f; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Hotel <span>Log</span></h1>
+  <div class="header-stats">
+    <div><strong id="stat-total">0</strong>Stayed</div>
+    <div><strong id="stat-countries">0</strong>Countries</div>
+    <div><strong id="stat-loved">0</strong>Loved</div>
+    <div><strong id="stat-liked">0</strong>Liked</div>
+    <div><strong id="stat-meh">0</strong>Meh</div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="map-pane"><div id="map"></div></div>
+  <div class="sidebar">
+    <div class="sidebar-tabs">
+      <button class="tab-btn active" onclick="showTab('list')">Hotels</button>
+      <button class="tab-btn" onclick="showTab('dash')">Dashboard</button>
+      <button class="tab-btn" onclick="showTab('add')">+ Add</button>
+    </div>
+
+    <!-- LIST -->
+    <div class="hotel-list" id="hotel-list"></div>
+
+    <!-- DASHBOARD -->
+    <div class="dash-panel" id="dash-panel">
+      <div class="dash-section">
+        <div class="dash-title">Overview</div>
+        <div class="dash-grid">
+          <div class="dash-card accent-card"><div class="val" id="d-total">0</div><div class="lbl">Hotels Logged</div></div>
+          <div class="dash-card"><div class="val" id="d-countries">0</div><div class="lbl">Countries</div></div>
+          <div class="dash-card"><div class="val" id="d-cities">0</div><div class="lbl">Cities</div></div>
+          <div class="dash-card"><div class="val" id="d-brands">0</div><div class="lbl">Brands</div></div>
+        </div>
+      </div>
+      <div class="dash-section">
+        <div class="dash-title">Would Return?</div>
+        <div id="d-return-bars"></div>
+      </div>
+      <div class="dash-section">
+        <div class="dash-title">Category Averages</div>
+        <div class="avg-row">
+          <div class="avg-chip"><div class="aval" id="d-avg-beds">—</div><div class="albl">Beds</div></div>
+          <div class="avg-chip"><div class="aval" id="d-avg-vibes">—</div><div class="albl">Vibes</div></div>
+          <div class="avg-chip"><div class="aval" id="d-avg-gym">—</div><div class="albl">Gym</div></div>
+        </div>
+      </div>
+      <div class="dash-section">
+        <div class="dash-title">Tier Breakdown</div>
+        <div id="d-tier-bars"></div>
+      </div>
+      <div class="dash-section">
+        <div class="dash-title">Top Brands</div>
+        <div id="d-brand-bars"></div>
+      </div>
+      <div class="dash-section">
+        <div class="dash-title">Most Visited Cities</div>
+        <div id="d-city-bars"></div>
+      </div>
+      <div class="dash-section">
+        <div class="dash-title">Insights</div>
+        <div id="d-insights"></div>
+      </div>
+    </div>
+
+    <!-- FORM -->
+    <div class="form-panel" id="form-panel">
+      <div class="form-section-title" id="form-title">New Entry</div>
+
+      <div class="form-group">
+        <label>Hotel Name</label>
+        <input type="text" id="f-name" placeholder="e.g. The Connaught">
+      </div>
+      <div class="form-group">
+        <label>Brand / Chain</label>
+        <input type="text" id="f-brand" placeholder="e.g. Marriott, Aman, Independent">
+      </div>
+      <div class="form-group">
+        <label>City, Country</label>
+        <input type="text" id="f-location" placeholder="e.g. London, UK">
+        <div class="geocode-status" id="geocode-status"></div>
+      </div>
+      <div class="form-group">
+        <label>Overall Tier</label>
+        <div class="tier-selector">
+          <div class="tier-opt" data-tier="loved" onclick="selectTier('loved')">Loved</div>
+          <div class="tier-opt" data-tier="liked" onclick="selectTier('liked')">Liked</div>
+          <div class="tier-opt" data-tier="meh"   onclick="selectTier('meh')">Meh</div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Would Return?</label>
+        <div class="return-selector">
+          <div class="return-opt" data-ret="yes"   onclick="selectReturn('yes')">Yes</div>
+          <div class="return-opt" data-ret="maybe" onclick="selectReturn('maybe')">Maybe</div>
+          <div class="return-opt" data-ret="no"    onclick="selectReturn('no')">No</div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Sub-Ratings</label>
+        <div class="sub-rating-grid">
+          <div class="star-group">
+            <label>Beds</label>
+            <div class="stars" id="stars-beds" data-val="0">
+              <span class="star" onclick="setStar('beds',1)">?</span>
+              <span class="star" onclick="setStar('beds',2)">?</span>
+              <span class="star" onclick="setStar('beds',3)">?</span>
+              <span class="star" onclick="setStar('beds',4)">?</span>
+              <span class="star" onclick="setStar('beds',5)">?</span>
+            </div>
+          </div>
+          <div class="star-group">
+            <label>Vibes</label>
+            <div class="stars" id="stars-vibes" data-val="0">
+              <span class="star" onclick="setStar('vibes',1)">?</span>
+              <span class="star" onclick="setStar('vibes',2)">?</span>
+              <span class="star" onclick="setStar('vibes',3)">?</span>
+              <span class="star" onclick="setStar('vibes',4)">?</span>
+              <span class="star" onclick="setStar('vibes',5)">?</span>
+            </div>
+          </div>
+          <div class="star-group">
+            <label>Gym</label>
+            <div class="stars" id="stars-gym" data-val="0">
+              <span class="star" onclick="setStar('gym',1)">?</span>
+              <span class="star" onclick="setStar('gym',2)">?</span>
+              <span class="star" onclick="setStar('gym',3)">?</span>
+              <span class="star" onclick="setStar('gym',4)">?</span>
+              <span class="star" onclick="setStar('gym',5)">?</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Notes</label>
+        <textarea id="f-notes" placeholder="What do you remember? Any standouts, gripes…"></textarea>
+      </div>
+      <div class="form-actions">
+        <button class="btn-secondary" onclick="cancelForm()">Cancel</button>
+        <button class="btn-primary" onclick="saveHotel()">Save Hotel</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// ??? State ????????????????????????????????????????????????
+let hotels = JSON.parse(localStorage.getItem('hotel-log-v3') || '[]');
+let editingId = null, selectedTier = null, selectedReturn = null;
+let map, markers = {};
+
+// ??? Map ??????????????????????????????????????????????????
+window.addEventListener('load', () => {
+  map = L.map('map', {
+    zoomControl: true,
+    worldCopyJump: false,
+    maxBoundsViscosity: 0.9,
+    minZoom: 2
+  }).setView([25, 15], 2);
+
+  map.setMaxBounds([[-85, -180], [85, 180]]);
+
+  // Natural Earth style — clear continent fills, visible coastlines
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors',
+    subdomains: 'abc',
+    maxZoom: 19,
+    noWrap: true
+  }).addTo(map);
+
+  renderAll();
+});
+
+// ??? Tabs ?????????????????????????????????????????????????
+function showTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b, i) =>
+    b.classList.toggle('active',
+      (tab==='list'&&i===0)||(tab==='dash'&&i===1)||(tab==='add'&&i===2)
+    )
+  );
+  document.getElementById('hotel-list').style.display = tab==='list' ? 'flex' : 'none';
+  document.getElementById('dash-panel').classList.toggle('visible', tab==='dash');
+  document.getElementById('form-panel').classList.toggle('visible', tab==='add');
+  if (tab==='add' && editingId===null) resetForm();
+  if (tab==='dash') renderDashboard();
+}
+
+// ??? Form helpers ?????????????????????????????????????????
+function selectTier(t) {
+  selectedTier = t;
+  document.querySelectorAll('.tier-opt').forEach(el =>
+    el.classList.toggle('selected', el.dataset.tier === t)
+  );
+}
+
+function selectReturn(r) {
+  selectedReturn = r;
+  document.querySelectorAll('.return-opt').forEach(el =>
+    el.classList.toggle('selected', el.dataset.ret === r)
+  );
+}
+
+function setStar(cat, val) {
+  const el = document.getElementById('stars-' + cat);
+  el.dataset.val = val;
+  el.querySelectorAll('.star').forEach((s, i) => s.classList.toggle('lit', i < val));
+}
+
+function resetForm() {
+  editingId = null; selectedTier = null; selectedReturn = null;
+  ['f-name','f-brand','f-location','f-notes'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('geocode-status').textContent = '';
+  document.getElementById('form-title').textContent = 'New Entry';
+  document.querySelectorAll('.tier-opt').forEach(el => el.classList.remove('selected'));
+  document.querySelectorAll('.return-opt').forEach(el => el.classList.remove('selected'));
+  ['beds','vibes','gym'].forEach(c => setStar(c, 0));
+}
+
+function cancelForm() { resetForm(); showTab('list'); }
+
+// ??? Geocode ??????????????????????????????????????????????
+async function geocode(query) {
+  const s = document.getElementById('geocode-status');
+  s.textContent = 'Locating…';
+  try {
+    const r = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`
+    );
+    const d = await r.json();
+    if (d.length) {
+      s.textContent = '? ' + d[0].display_name.split(',').slice(0, 3).join(',');
+      return { lat: parseFloat(d[0].lat), lng: parseFloat(d[0].lon) };
+    }
+    s.textContent = '? Not found — saved without pin';
+    return null;
+  } catch {
+    s.textContent = '? Geocode failed — saved without pin';
+    return null;
+  }
+}
+
+// ??? Save / Edit / Delete ?????????????????????????????????
+async function saveHotel() {
+  const name     = document.getElementById('f-name').value.trim();
+  const brand    = document.getElementById('f-brand').value.trim();
+  const location = document.getElementById('f-location').value.trim();
+  if (!name)         { alert('Please enter a hotel name.'); return; }
+  if (!selectedTier) { alert('Please select a tier.'); return; }
+
+  const beds  = parseInt(document.getElementById('stars-beds').dataset.val);
+  const vibes = parseInt(document.getElementById('stars-vibes').dataset.val);
+  const gym   = parseInt(document.getElementById('stars-gym').dataset.val);
+  const notes = document.getElementById('f-notes').value.trim();
+
+  let coords = null;
+  if (location) {
+    coords = await geocode(name + ' ' + location);
+    if (!coords) coords = await geocode(location);
+  }
+
+  const entry = { name, brand, location, tier: selectedTier, wouldReturn: selectedReturn, beds, vibes, gym, notes, coords };
+
+  if (editingId !== null) {
+    Object.assign(hotels.find(h => h.id === editingId), entry);
+  } else {
+    hotels.push({ id: Date.now(), ...entry });
+  }
+
+  persist(); renderAll(); showTab('list'); resetForm();
+}
+
+function editHotel(id) {
+  const h = hotels.find(h => h.id === id); if (!h) return;
+  editingId = id;
+  document.getElementById('f-name').value     = h.name;
+  document.getElementById('f-brand').value    = h.brand || '';
+  document.getElementById('f-location').value = h.location;
+  document.getElementById('f-notes').value    = h.notes;
+  document.getElementById('form-title').textContent = 'Edit Entry';
+  document.getElementById('geocode-status').textContent = '';
+  selectTier(h.tier);
+  if (h.wouldReturn) selectReturn(h.wouldReturn);
+  ['beds','vibes','gym'].forEach(c => setStar(c, h[c]));
+  showTab('add');
+}
+
+function deleteHotel(id) {
+  if (!confirm('Remove this hotel from your log?')) return;
+  hotels = hotels.filter(h => h.id !== id);
+  persist(); renderAll();
+}
+
+function persist() { localStorage.setItem('hotel-log-v3', JSON.stringify(hotels)); }
+
+// ??? Render ???????????????????????????????????????????????
+function renderAll() { renderList(); renderMarkers(); renderStats(); }
+
+function renderStats() {
+  const countries = new Set(hotels.map(h => (h.location||'').split(',').pop().trim())).size;
+  document.getElementById('stat-total').textContent     = hotels.length;
+  document.getElementById('stat-countries').textContent = countries;
+  ['loved','liked','meh'].forEach(t =>
+    document.getElementById('stat-' + t).textContent = hotels.filter(h => h.tier === t).length
+  );
+}
+
+function sd(val, max=5) {
+  return val ? '?'.repeat(val) + '?'.repeat(max - val) : '—';
+}
+
+function returnLabel(r) {
+  if (!r) return '';
+  return { yes:'? Yes', maybe:'? Maybe', no:'? No' }[r] || '';
+}
+
+function renderList() {
+  const list = document.getElementById('hotel-list');
+  if (!hotels.length) {
+    list.innerHTML = `
+      <div class="empty-state">
+        <span class="big">?</span>
+        Your hotel log is empty.<br>
+        Start building your collection.
+        <div class="cta" onclick="showTab('add')">Log your first hotel</div>
+      </div>`;
+    return;
+  }
+  list.innerHTML = hotels.map(h => `
+    <div class="hotel-card" id="card-${h.id}" onclick="focusHotel(${h.id})">
+      <div class="card-top">
+        <div class="card-top-left">
+          <div class="hotel-name">${h.name}</div>
+          ${h.brand ? `<div class="hotel-brand">${h.brand}</div>` : ''}
+        </div>
+        <div class="card-badges">
+          <div class="tier-badge tier-${h.tier}">${h.tier}</div>
+          ${h.wouldReturn ? `<div class="return-badge return-${h.wouldReturn}">${returnLabel(h.wouldReturn)}</div>` : ''}
+        </div>
+      </div>
+      ${h.location ? `<div class="hotel-location">${h.location}</div>` : ''}
+      <div class="sub-ratings">
+        <div class="sub-rating">Beds<span>${sd(h.beds)}</span></div>
+        <div class="sub-rating">Vibes<span>${sd(h.vibes)}</span></div>
+        <div class="sub-rating">Gym<span>${sd(h.gym)}</span></div>
+      </div>
+      ${h.notes ? `<div class="hotel-note">${h.notes}</div>` : ''}
+      <div class="card-actions">
+        <button class="btn-small" onclick="event.stopPropagation();editHotel(${h.id})">Edit</button>
+        <button class="btn-small danger" onclick="event.stopPropagation();deleteHotel(${h.id})">Remove</button>
+      </div>
+    </div>`).join('');
+}
+
+function tc(tier) {
+  return { loved: '#c4622d', liked: '#8b7355', meh: '#b0a898' }[tier] || '#888';
+}
+
+function renderMarkers() {
+  Object.values(markers).forEach(m => map.removeLayer(m));
+  markers = {};
+  hotels.forEach(h => {
+    if (!h.coords) return;
+    const sz = h.tier==='loved' ? 14 : h.tier==='liked' ? 11 : 9;
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="width:${sz}px;height:${sz}px;background:${tc(h.tier)};border-radius:50%;border:2px solid white;box-shadow:0 1px 6px rgba(0,0,0,0.35)"></div>`,
+      iconSize: [sz, sz], iconAnchor: [sz/2, sz/2]
+    });
+    const retLine = h.wouldReturn
+      ? `<div style="margin-top:0.3rem;font-size:0.6rem;color:#6b6055">${returnLabel(h.wouldReturn)}</div>`
+      : '';
+    const m = L.marker([h.coords.lat, h.coords.lng], { icon }).addTo(map)
+      .bindPopup(`
+        <div class="popup-name">${h.name}</div>
+        ${h.brand ? `<div style="font-size:0.6rem;color:#8b7355">${h.brand}</div>` : ''}
+        <div class="popup-loc">${h.location}</div>
+        <div style="margin-top:0.3rem;font-size:0.62rem;color:#8b7355;letter-spacing:0.06em;text-transform:uppercase">${h.tier}</div>
+        ${retLine}
+        ${h.notes ? `<div style="margin-top:0.35rem;font-style:italic;color:#6b6055;font-size:0.68rem">${h.notes.slice(0,90)}${h.notes.length>90?'…':''}</div>` : ''}
+      `);
+    m.on('click', () => highlightCard(h.id));
+    markers[h.id] = m;
+  });
+}
+
+function focusHotel(id) {
+  highlightCard(id);
+  const h = hotels.find(h => h.id === id);
+  if (h && h.coords && markers[id]) {
+    map.setView([h.coords.lat, h.coords.lng], 10, { animate: true });
+    markers[id].openPopup();
+  }
+}
+
+function highlightCard(id) {
+  document.querySelectorAll('.hotel-card').forEach(c => c.classList.remove('active'));
+  const el = document.getElementById('card-' + id);
+  if (el) { el.classList.add('active'); el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
+}
+
+// ??? Dashboard ????????????????????????????????????????????
+function avg(arr) {
+  const f = arr.filter(v => v > 0);
+  return f.length ? (f.reduce((a, b) => a + b, 0) / f.length).toFixed(1) : '—';
+}
+
+function topN(items, n=5) {
+  const c = {};
+  items.filter(Boolean).forEach(v => { c[v] = (c[v]||0) + 1; });
+  return Object.entries(c).sort((a, b) => b[1]-a[1]).slice(0, n);
+}
+
+function barHtml(entries, maxVal, cls='') {
+  if (!entries.length) return '<div style="font-size:0.65rem;color:var(--warm-mid);padding:0.4rem 0">No data yet</div>';
+  return entries.map(([lbl, cnt]) => `
+    <div class="bar-row">
+      <div class="bar-label">${lbl}</div>
+      <div class="bar-track"><div class="bar-fill ${cls}" style="width:${Math.round(cnt/maxVal*100)}%"></div></div>
+      <div class="bar-count">${cnt}</div>
+    </div>`).join('');
+}
+
+function renderDashboard() {
+  if (!hotels.length) {
+    ['d-total','d-countries','d-cities','d-brands'].forEach(id => document.getElementById(id).textContent = '0');
+    ['d-avg-beds','d-avg-vibes','d-avg-gym'].forEach(id => document.getElementById(id).textContent = '—');
+    ['d-return-bars','d-tier-bars','d-brand-bars','d-city-bars','d-insights'].forEach(id =>
+      document.getElementById(id).innerHTML = '<div style="font-size:0.65rem;color:var(--warm-mid);padding:0.4rem 0">No data yet — add your first hotel!</div>'
+    );
+    return;
+  }
+
+  const total = hotels.length;
+  const countries = new Set(hotels.map(h => (h.location||'').split(',').pop().trim()).filter(Boolean));
+  const cities    = new Set(hotels.map(h => (h.location||'').split(',')[0].trim()).filter(Boolean));
+  const brands    = new Set(hotels.map(h => h.brand).filter(Boolean));
+
+  document.getElementById('d-total').textContent     = total;
+  document.getElementById('d-countries').textContent = countries.size;
+  document.getElementById('d-cities').textContent    = cities.size;
+  document.getElementById('d-brands').textContent    = brands.size;
+  document.getElementById('d-avg-beds').textContent  = avg(hotels.map(h => h.beds));
+  document.getElementById('d-avg-vibes').textContent = avg(hotels.map(h => h.vibes));
+  document.getElementById('d-avg-gym').textContent   = avg(hotels.map(h => h.gym));
+
+  // Would Return bars
+  const retCounts = [
+    ['Yes',   hotels.filter(h => h.wouldReturn==='yes').length,   'green-fill'],
+    ['Maybe', hotels.filter(h => h.wouldReturn==='maybe').length, 'liked-fill'],
+    ['No',    hotels.filter(h => h.wouldReturn==='no').length,    ''],
+  ];
+  const retMax = Math.max(...retCounts.map(r => r[1]), 1);
+  document.getElementById('d-return-bars').innerHTML = retCounts.map(([lbl, cnt, cls]) => `
+    <div class="bar-row">
+      <div class="bar-label">${lbl}</div>
+      <div class="bar-track"><div class="bar-fill ${cls}" style="width:${Math.round(cnt/retMax*100)}%"></div></div>
+      <div class="bar-count">${cnt}</div>
+    </div>`).join('');
+
+  // Tier bars
+  const tierData = [['Loved','loved','var(--loved)'],['Liked','liked','var(--liked)'],['Meh','meh','var(--meh)']];
+  document.getElementById('d-tier-bars').innerHTML = tierData.map(([lbl, t, col]) => {
+    const cnt = hotels.filter(h => h.tier===t).length;
+    return `<div class="bar-row"><div class="bar-label">${lbl}</div><div class="bar-track"><div class="bar-fill" style="width:${Math.round(cnt/total*100)}%;background:${col}"></div></div><div class="bar-count">${cnt}</div></div>`;
+  }).join('');
+
+  // Brand bars
+  const bt = topN(hotels.map(h => h.brand).filter(Boolean));
+  document.getElementById('d-brand-bars').innerHTML = bt.length
+    ? barHtml(bt, bt[0][1])
+    : '<div style="font-size:0.65rem;color:var(--warm-mid);padding:0.4rem 0">No brands entered yet</div>';
+
+  // City bars
+  const ct = topN(hotels.map(h => (h.location||'').split(',')[0].trim()).filter(Boolean));
+  document.getElementById('d-city-bars').innerHTML = ct.length ? barHtml(ct, ct[0][1], 'liked-fill') : '';
+
+  // Insights
+  const ins = [];
+  const lovedPct = Math.round(hotels.filter(h => h.tier==='loved').length / total * 100);
+  ins.push(`You've <em>loved</em> ${lovedPct}% of your stays — a discerning traveler.`);
+
+  const wouldReturnYes = hotels.filter(h => h.wouldReturn==='yes').length;
+  if (wouldReturnYes > 0) {
+    const retPct = Math.round(wouldReturnYes / total * 100);
+    ins.push(`You'd return to <em>${retPct}%</em> of your hotels — that's ${wouldReturnYes} worth revisiting.`);
+  }
+
+  const noReturn = hotels.filter(h => h.wouldReturn==='no');
+  if (noReturn.length) ins.push(`<em>${noReturn[0].name}</em> is one you wouldn't revisit — good to know for future planning.`);
+
+  const topBeds = hotels.filter(h => h.beds === 5);
+  if (topBeds.length) ins.push(`Best sleep: <em>${topBeds[0].name}</em> in ${topBeds[0].location} scored a perfect 5 on beds.`);
+
+  const gymChamps = hotels.filter(h => h.gym >= 4);
+  if (gymChamps.length) ins.push(`<em>${gymChamps[0].brand || gymChamps[0].name}</em> leads on gym quality at ${gymChamps[0].gym}/5 — rare to find.`);
+
+  document.getElementById('d-insights').innerHTML = ins.map(i => `<div class="insight-box">${i}</div>`).join('');
+}
+</script>
+</body>
+</html>
